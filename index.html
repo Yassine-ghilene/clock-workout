@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#10131b">
+<title>Clock Workout</title>
+<style>
+:root{color-scheme:dark;--bg:#10131b;--panel:#1a2030;--muted:#9ba6ba;--text:#f4f6fb;--accent:#8be0bd;--accent2:#b5a2ff}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(circle at 50% 0,#26334a 0,var(--bg) 55%);color:var(--text);font-family:Inter,ui-sans-serif,system-ui,-apple-system,Segoe UI,sans-serif;display:grid;place-items:center;padding:22px}
+.app{width:min(100%,520px)}header{text-align:center;margin-bottom:24px} .brand{font-size:13px;letter-spacing:.22em;text-transform:uppercase;color:var(--accent);font-weight:800}h1{font-size:clamp(34px,8vw,48px);margin:8px 0 5px;letter-spacing:-.05em}.sub{color:var(--muted);font-size:14px}
+.panel{background:linear-gradient(160deg,rgba(32,40,58,.97),rgba(22,27,40,.97));border:1px solid #30394c;border-radius:26px;padding:24px;box-shadow:0 24px 70px #0005}
+.fields{display:grid;grid-template-columns:1fr 1fr;gap:12px}.field{background:#111722;border:1px solid #30394c;border-radius:16px;padding:13px}.field label{display:block;color:var(--muted);font-size:12px;margin-bottom:8px}.field input{width:100%;background:transparent;border:0;outline:0;color:var(--text);font-size:25px;font-weight:750;min-width:0}
+.timer{margin:25px 0 16px;text-align:center}.time{font-variant-numeric:tabular-nums;font-size:clamp(62px,17vw,88px);font-weight:800;letter-spacing:-.07em;line-height:1}.status{color:var(--accent);font-size:13px;font-weight:750;letter-spacing:.12em;text-transform:uppercase;margin-top:12px}
+.track{height:8px;background:#30394c;border-radius:99px;overflow:hidden;margin:18px 0 10px}.bar{height:100%;width:100%;background:linear-gradient(90deg,var(--accent),var(--accent2));border-radius:99px;transition:width .2s linear}
+.meta{display:flex;justify-content:space-between;color:var(--muted);font-size:13px}.buttons{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:23px}.btn{border:0;border-radius:14px;padding:15px;font-size:15px;font-weight:800;cursor:pointer;transition:transform .15s,filter .15s}.btn:active{transform:scale(.98)}.primary{background:var(--accent);color:#102018}.secondary{background:#30394c;color:var(--text)}.wide{grid-column:1/-1}.hint{text-align:center;color:var(--muted);font-size:12px;margin:17px 0 0}.rounds{display:flex;justify-content:center;gap:6px;flex-wrap:wrap;margin-top:15px}.dot{width:9px;height:9px;border-radius:50%;background:#3a465c}.dot.done{background:var(--accent)}.dot.current{background:var(--accent2);box-shadow:0 0 0 4px #b5a2ff22}
+@media(max-width:380px){.panel{padding:18px}.fields{gap:8px}.field{padding:10px}}
+</style>
+</head>
+<body>
+<main class="app">
+<header><div class="brand">Clock Workout</div><h1>Stay in rhythm.</h1><div class="sub">Set your interval. Choose your rounds. Get moving.</div></header>
+<section class="panel">
+  <div class="fields">
+    <div class="field"><label for="minutes">Minutes per round</label><input id="minutes" type="number" min="0" max="999" value="1"></div>
+    <div class="field"><label for="seconds">Extra seconds</label><input id="seconds" type="number" min="0" max="59" value="0"></div>
+    <div class="field" style="grid-column:1/-1"><label for="roundCount">Number of rounds</label><input id="roundCount" type="number" min="1" max="999" value="5"></div>
+  </div>
+  <div class="timer">
+    <div class="time" id="display" role="timer" aria-live="off">01:00</div>
+    <div class="status" id="status">READY</div>
+    <div class="track"><div class="bar" id="bar"></div></div>
+    <div class="meta"><span id="roundLabel">Round 1 of 5</span><span id="remaining">5 rounds left</span></div>
+    <div class="rounds" id="dots"></div>
+  </div>
+  <div class="buttons">
+    <button class="btn primary" id="start">Start workout</button>
+    <button class="btn secondary" id="reset">Reset</button>
+    <button class="btn secondary wide" id="skip">Skip this round →</button>
+  </div>
+  <p class="hint">Keep this tab open while the timer runs. A short beep marks each round.</p>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let round=1,totalRounds=5,duration=60,remaining=60,endsAt=null,interval=null,running=false,finished=false;
+function getSettings(){
+  const m=Math.max(0,Math.min(999,Number($('minutes').value)||0));
+  const s=Math.max(0,Math.min(59,Number($('seconds').value)||0));
+  const r=Math.max(1,Math.min(999,Number($('roundCount').value)||1));
+  return {duration:Math.max(1,m*60+s),rounds:r};
+}
+function fmt(n){return String(Math.floor(n)).padStart(2,'0')}
+function paint(){
+  $('display').textContent=fmt(Math.floor(remaining/60))+':'+fmt(remaining%60);
+  $('roundLabel').textContent=finished?'Workout complete':`Round ${round} of ${totalRounds}`;
+  $('remaining').textContent=finished?'All rounds finished':`${totalRounds-round+1} round${totalRounds-round+1===1?'':'s'} left`;
+  $('bar').style.width=(remaining/duration*100)+'%';
+  $('status').textContent=finished?'COMPLETE':running?'WORKOUT IN PROGRESS':remaining===duration?'READY':'PAUSED';
+  $('start').textContent=finished?'Start again':running?'Pause':'Resume';
+  $('dots').innerHTML=Array.from({length:Math.min(totalRounds,60)},(_,i)=>`<span class="dot ${i<round-1?'done':i===round-1&&!finished?'current':''}"></span>`).join('');
+}
+function beep(){
+  try{const C=window.AudioContext||window.webkitAudioContext;if(!C)return;const c=new C(),o=c.createOscillator(),g=c.createGain();o.connect(g);g.connect(c.destination);o.frequency.value=880;g.gain.setValueAtTime(.12,c.currentTime);g.gain.exponentialRampToValueAtTime(.001,c.currentTime+.35);o.start();o.stop(c.currentTime+.35);o.onended=()=>c.close()}catch(e){}
+}
+function stop(){if(interval){clearInterval(interval);interval=null}running=false;endsAt=null}
+function finish(){stop();remaining=0;finished=true;beep();paint()}
+function tick(){
+  remaining=Math.max(0,Math.ceil((endsAt-Date.now())/1000));
+  if(remaining<=0){
+    beep();
+    if(round>=totalRounds){finish();return}
+    round++;remaining=duration;endsAt=Date.now()+duration*1000;
+  }
+  paint();
+}
+function start(){
+  if(finished){reset();return}
+  if(running){stop();paint();return}
+  if(remaining===duration&&round===1){const v=getSettings();duration=v.duration;totalRounds=v.rounds;remaining=duration}
+  running=true;endsAt=Date.now()+remaining*1000;interval=setInterval(tick,200);paint();
+}
+function reset(){stop();const v=getSettings();duration=v.duration;totalRounds=v.rounds;round=1;remaining=duration;finished=false;paint()}
+$('start').addEventListener('click',start);
+$('reset').addEventListener('click',reset);
+$('skip').addEventListener('click',()=>{if(finished)return;if(round>=totalRounds){finish();return}round++;remaining=duration;if(running)endsAt=Date.now()+duration*1000;beep();paint()});
+['minutes','seconds','roundCount'].forEach(id=>$(id).addEventListener('change',()=>{if(!running)reset()}));
+reset();
+</script>
+</body>
+</html>
